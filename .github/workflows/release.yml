@@ -24,7 +24,7 @@ jobs:
     name: Publish asset and update the tap
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Resolve version
         id: version
@@ -71,7 +71,7 @@ jobs:
             **copilot.py sha256:** `${{ steps.checksum.outputs.sha256 }}`
 
       - name: Check out the Homebrew tap
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           repository: natikgadzhi/homebrew-taps
           token: ${{ secrets.HOMEBREW_TAP_GITHUB_TOKEN }}
