@@ -1,8 +1,11 @@
 name: Tag release
 
-# Manual version bump + tag. Pick a bump level; this bumps __version__ in
-# copilot.py (the single source of truth), commits "Release vX.Y.Z" to main,
-# creates the matching tag, and kicks off the release build.
+# Manual version bump + tag. Pick a bump level; this bumps the latest vX.Y.Z tag,
+# writes it to __version__ in copilot.py, commits that as
+# "Release vX.Y.Z", pushes the commit as a tag only, and kicks off the release build.
+#
+# The bump commit never lands on main, because main only accepts pull requests.
+# Tags are the source of truth for the version, so the one on main can lag.
 #
 # Why dispatch release.yml explicitly instead of letting the tag push trigger
 # it: a tag pushed with the default GITHUB_TOKEN does NOT start other workflows
@@ -22,7 +25,7 @@ on:
           - major
 
 permissions:
-  contents: write # push the bump commit + tag
+  contents: write # push the tag
   actions: write # dispatch release.yml
 
 jobs:
@@ -39,9 +42,10 @@ jobs:
         id: version
         run: |
           set -euo pipefail
-          current="$(grep -E '^__version__ = ' copilot.py | sed -E 's/.*"([0-9]+\.[0-9]+\.[0-9]+)".*/\1/')"
-          if [[ ! "${current}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Could not parse __version__ from copilot.py (got '${current}')." >&2
+          current="$(git tag --list 'v*' --sort=-v:refname | grep -m 1 -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true)"
+          current="${current#v}"
+          if [[ -z "${current}" ]]; then
+            echo "No vX.Y.Z tag found to bump from." >&2
             exit 1
           fi
           IFS=. read -r major minor patch <<< "${current}"
@@ -68,11 +72,10 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -am "Release v${NEXT}"
           git tag -a "v${NEXT}" -m "Release v${NEXT}"
-          git push origin HEAD:main
           git push origin "v${NEXT}"
 
       - name: Trigger release for the new tag
         env:
           GH_TOKEN: ${{ github.token }}
           NEXT: ${{ steps.version.outputs.next }}
-        run: gh workflow run release.yml --field tag="v${NEXT}"
+        run: gh workflow run release.yml --ref "v${NEXT}" --field tag="v${NEXT}"
